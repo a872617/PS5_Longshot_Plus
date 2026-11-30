@@ -1,5 +1,3 @@
-#include "startup_i18n.h"
-#include "zone_boost.h"
 // The Insert menu. Drawn with Dear ImGui over the window's image at the last step of a present (menu_record; vk_imgui.h, in the
 // game's style: vk_ui.h), so it costs nothing while closed and it never touches the game's picture, nor what frame interpolation
 // sees. The FPS counter and the start-up screen are drawn the same way. F1 always opens and closes it, Insert too by default.
@@ -45,7 +43,6 @@
 #include "vk_menu_keys.h"   // (which gamepad buttons confirm and go back: those A and B are bound to)         // (how it looks: Dear ImGui, vk_imgui.h)
 #include "vk_dlss.h"
 #include "vk_framegen.h"   // (Frame generation by: who makes the frames now, framegen_maker)
-#include "fg_by.h"         // (PS5: the row's two more values)
 #include "vk_bug_report.h"   // (the Gameplay tab's Bug report: what it writes, and how)
 #include "../../host/hos_wide_size.h"   // (the widescreen picture's size, as host/hos_main.c works it out)
 #include "../../host/audio_output_devices.h"
@@ -84,7 +81,6 @@ extern char** environ;
 #endif
 
 namespace mkwvk {
-int display_refresh_mhz();   // (vk_main.cpp: the window's display, mHz. PS5: the Frame generation row's names)
 int64_t slot_wait_ns();   // (vk_replay.cpp: the replay's waits for a recording slot so far, the FPS counter's Dev line)
 int display_refresh_mhz();   // (vk_main.cpp: the window's display, asked once a second at most: the FPS counter's V-Sync target)
 HWND app_window();
@@ -132,54 +128,13 @@ const char* hint_in(const char* const* t, int n, int lo, int v, int variant) {
         static const char* const t[] = {__VA_ARGS__};                                                                        \
         return hint_in(t, (int)(sizeof t / sizeof t[0]), lo, v, variant);                                                    \
     }
-/// (PS5) The display's refresh rate in whole Hz (59.94 is 60), 60 when not known
-int console_hz() {
-    const int hz = (display_refresh_mhz() + 500) / 1000;
-    return hz > 0 ? hz : 60;
-}
 const char* tx_framegen(int v) {
     static const char* t[] = {"Off", "Auto", "2x", "3x", "4x", "5x", "6x", "7x", "8x"};
-#ifdef __PROSPERO__   // (the console's display takes a frame at each refresh, so Auto leaves the game at its own rate and
-                     // fills the refreshes it misses, and Nx holds the game at the refresh rate over N: 30 fps at 2x on
-                     // a 60 Hz screen. Named for what each does to the game, which "Auto" and "2x" did not say)
-    static char b[9][48];
-    if (v == 1) return snprintf(b[1], sizeof b[1], "Fill to %d fps", console_hz()), b[1];
-    if (v >= 2 && v <= 8) return snprintf(b[v], sizeof b[v], "%dx (game at %d fps)", v, console_hz() / v), b[v];
-#endif
     return t[v];
 }
 const char* tx_onoff(int v) { return v ? "On" : "Off"; }
 const char* tx_fps_level(int v) { return fps_stats::level_name(v); }
 const char* tx_fps_corner(int v) { return fps_stats::corner_name(v); }
-const char* tx_show_clock(int v) {
-    static const char* const names[] = {"Off", "12h", "24h"};
-    return names[std::clamp(v, 0, 2)];
-}
-bool format_clock_now(int mode, char* out, size_t cap, char* ampm = nullptr, size_t ampm_cap = 0) {
-    if (mode <= 0 || !out || cap == 0) return false;
-    if (ampm && ampm_cap > 0) ampm[0] = 0;
-    const time_t now = time(nullptr);
-    tm t{};
-#ifdef _WIN32
-    if (localtime_s(&t, &now) != 0) return false;
-#else
-    if (!localtime_r(&now, &t)) return false;
-#endif
-    if (mode == 1) {
-        int hr = t.tm_hour % 12;
-        if (hr == 0) hr = 12;
-        snprintf(out, cap, "%d:%02d", hr, t.tm_min);
-        if (ampm && ampm_cap > 0) {
-            snprintf(ampm, ampm_cap, "%s", t.tm_hour >= 12 ? "PM" : "AM");
-        } else {
-            const size_t len = strlen(out);
-            if (len < cap) snprintf(out + len, cap - len, " %s", t.tm_hour >= 12 ? "PM" : "AM");
-        }
-    } else {
-        snprintf(out, cap, "%02d:%02d", t.tm_hour, t.tm_min);
-    }
-    return true;
-}
 const char* tx_fps_size(int v) {   // (the FPS counter size row: Auto, then the Menu size row's names)
     static const char* t[] = {"Auto", "Small", "Medium", "Large"};
     return v >= 0 && v <= 3 ? t[v] : t[0];
@@ -379,20 +334,7 @@ const char* hn_dlss_model(int v, int variant) {
 }
 /// The Game language row (opts.game_lang): language.txt's language, written once the row is left (game_lang_tick); the game
 /// reads it at its start
-// (the Game language row's help; PS5: with its first choice, Follow the console)
-#ifdef __PROSPERO__
-constexpr const char* kGameLangHelp =
-    "The game's own language, its text. Follow the console: the console's language, English (US) when the game does not "
-    "have it. Applies after a restart.";
-#else
-constexpr const char* kGameLangHelp = "The game's own language, its text. Applies after a restart.";
-#endif
-const char* tx_game_lang(int v) {
-#ifdef __PROSPERO__
-    if (v <= 0) return "Follow the console";   // (PS5: the row's first choice, vk_menu_i18n.cpp kFollow)
-#endif
-    return i18n::game_lang_name(v);
-}
+const char* tx_game_lang(int v) { return i18n::game_lang_name(v); }
 /// The Menu language row (opts.menu_lang): Auto, then each language by its own name (vk_menu_i18n.h)
 const char* tx_menu_lang(int v) {
     if (v <= 0) return "Auto (game's language)";
@@ -701,7 +643,6 @@ Out picture_for(int v, bool* native = nullptr) {
     return o;
 }
 Out shown_output() {
-    if (zone_boost_active()) return Out{1280, 720};
     return opts.handheld ? Out{1536, 864} : picture_for(opts.output_res);   // (the real picture)
 }
 // The size the game draws the 3D at for a fixed scale of its output, a twelfth of it: every twelfth asked came out exact at the three
@@ -1027,13 +968,8 @@ const char* tx_robust(int v) {
     return (unsigned)v < 3 ? t[v] : t[0];
 }
 const char* tx_preset(int v) {
-#ifdef __PROSPERO__
-    static const char* t[] = {"Custom", "Minimum (4GB)", "Low (6GB)", "Balanced (8GB)", "High (12GB)", "Ultra (16GB+)",
-                              "Auto (this PS5)"};
-#else
     static const char* t[] = {"Custom", "Minimum (4GB)", "Low (6GB)", "Balanced (8GB)", "High (12GB)", "Ultra (16GB+)",
                               "Auto (this PC)"};
-#endif
     return t[std::min(std::max(v, 0), 6)];
 }
 // (Sharpness: tuned for the window pass's neighbours one picture pixel apart, each about the old setting's sharpening on a
@@ -1099,23 +1035,6 @@ void apply_auto() {
     if (c.tier == 1) opts.upscale = 0, opts.sharpness = 0;   // (the plain scale, as RX_VK_LOW_SPEC: the lightest)
     opts.handheld = 0;   // (docked: the handheld profile gave a GTX 1050 a black picture; the Render resolution lightens the card)
     if (c.resolution) opts.resolution = ur::snap_render(c.upscaler, c.resolution);
-#ifdef __PROSPERO__
-    const char* render_mb_env = getenv("HOS_PS5_RENDER_MB");
-    const char* tex_dim_env = getenv("RX_VK_TEX_MAX_DIM");
-    const bool is_ps5_pro = (render_mb_env && atoi(render_mb_env) >= 3200) ||
-                            (tex_dim_env && atoi(tex_dim_env) >= 1024);
-    if (is_ps5_pro) {
-        opts.output_res = output_choice_of(1920, 1080); // 1920x1080 (native) on PS5 Pro
-        opts.sharpness = 30;                            // 30% sharpness
-    } else {
-        opts.output_res = output_choice_of(1280, 720);  // 1280x720 on PS5 Fat / Slim for long-session memory stability
-        opts.sharpness = 35;                            // 35% sharpness to keep 720p crisp
-    }
-    opts.handheld = 0;                  // TV Mode (Modo TV)
-    opts.resolution = 0;                // Auto (dynamic internal resolution)
-    opts.framegen = 2;                  // 2x (game at 30 fps)
-    opts.framegen_by = fg_by::kBuiltIn; // Built-in (FG integrada)
-#endif
     auto_tuned = 0;   // (chosen again: measured again in play)
     auto_tuning = {};
     opts.preset = kAutoPreset;   // (apply_preset set the tier's number)
@@ -1133,18 +1052,6 @@ MENU_HINTS(hn_preset, 0, "Each row as you set it. Changing most rows yourself co
 MENU_HINTS(hn_gpu, 0, "The best dedicated GPU.")
 /// Frame generation: how many frames are made for each of the game's
 const char* hn_framegen(int v, int variant) {
-#ifdef __PROSPERO__   // (the console: what each value does to the game's own rate there, as its name says: tx_framegen)
-    if (v >= 1 && variant == 1) return "The console's memory is very short: no frames are made until there is memory to spare again.";
-    if (variant > 0) return nullptr;
-    if (v >= 1 && variant < 0 && framegen_memory_level() >= 2) return "The console's memory is very short: no frames are made until there is memory to spare again.";
-    if (v == 1) return "The game runs at its own rate, and frames are made only for the display's refreshes it does not reach: the least input delay.";
-    if (v >= 2) {
-        static char h[9][160];
-        v = std::min(v, 8);
-        if (v == 2) return snprintf(h[v], sizeof h[v], "The game is held at %d fps at most, with one made frame between each two of its own: more input delay.", console_hz() / v), h[v];
-        return snprintf(h[v], sizeof h[v], "The game is held at %d fps at most, with %d made frames between each two of its own: more input delay.", console_hz() / v, v - 1), h[v];
-    }
-#endif
     // (2x: by AMD FSR 3.1 where it runs, from the scene's depth and motion: vk_framegen.cpp. Variant 1 is that text)
     if (v == 2 && (variant < 0 ? fsr3fi::frames_wanted() != 0 : variant == 1))
         return "One made frame between each two of the game's, by AMD FSR 3.1 from the scene's depth and motion.";
@@ -1165,15 +1072,11 @@ const char* framegen_maker_name() {
     case FgMaker::Dlss: return "DLSS FG";
     case FgMaker::Fsr3: return "FSR 3.1 FG";
     case FgMaker::BuiltIn: return "Built-in FG";
-    case FgMaker::Mihawk: return "MihawkGen FG";
-    case FgMaker::Lossless: return "Lossless Scaling FG";
     default: return nullptr;
     }
 }
 /// Frame generation by: at Auto, who makes the frames now, so a player sees whether DLSS Frame Generation runs
 const char* tx_framegen_by(int v) {
-    if (v == fg_by::kMihawk) return "MihawkGen";   // (PS5's two: fg_by::kMost)
-    if (v == fg_by::kLossless) return "Lossless Scaling";
     const char* who = v ? nullptr : framegen_maker_name();
     if (!who) return v ? "Built-in FG" : "Auto";
     static char b[40];
@@ -1207,26 +1110,6 @@ const char* framegen_skip_text(int why, unsigned most) {
 /// Its line: at Auto with another than DLSS-G making the frames, why ("Not DLSS FG now: " and framegen_skip_text). Variants
 /// (every one): Auto's, Built-in's, then "Not DLSS FG now: " with each reason
 const char* hn_framegen_by(int v, int variant) {
-#ifdef __PROSPERO__   // (the console's generators, fg_by.h: no DLSS there, so none of the lines below. Variants: the
-                     // value's line, then the ones for when its generator is not making the frames)
-    static const char* const ps5[] = {
-        nullptr,   // (the console's row has no Auto)
-        "The renderer's own: made from the finished picture alone.",
-        nullptr,   // (2: FSR 3.1 FG's in upstream, not a value here: fg_by.h)
-        "PS5_MihawkGen's trained network, from the finished picture. Above 3x the built-in one makes the frames.",
-        "Lossless Scaling's frame generation, with the shaders of your own Lossless.dll. Above 4x the built-in one makes the frames.",
-    };
-    static const char* const missing[] = {
-        nullptr, nullptr, nullptr,
-        "MihawkGen's network did not load (framegen/network.fgw): the built-in one makes the frames.",
-        "No Lossless.dll was read from the game's lossless folder: MihawkGen or the built-in one makes the frames.",
-    };
-    v = fg_by::known(std::clamp(v, (int)fg_by::kLeast, (int)fg_by::kMost));
-    if (variant == 0) return ps5[v];
-    if (variant > 0) return !missing[v] ? nullptr : variant == 1 ? missing[v] : variant == 2 ? "The console's memory is short: the built-in one makes the frames until there is memory to spare again." : nullptr;
-    if (!missing[v] || opts.framegen < 1) return ps5[v];
-    return framegen_by_short() ? "The console's memory is short: the built-in one makes the frames until there is memory to spare again." : framegen_by_missing() ? missing[v] : ps5[v];
-#endif
     static const char* const t[] = {
         "NVIDIA DLSS Frame Generation where it runs (RTX 40 and newer, with the Upscaler's depth and motion), else the "
         "built-in one.",
@@ -1282,13 +1165,6 @@ const char* threaded_env() {
 }
 /// (Auto's line says what Auto is: the CPU's rule with threaded::kAutoEnabled on, Off everywhere were it off)
 const char* hn_threaded(int v, int variant) {
-#ifdef __PROSPERO__   // (the console: On is the recorder thread alone, Auto is Off: menu_threaded_rendering)
-    static const char* const t[] = {
-        "The same as Off on the console.",
-        "The game's drawing commands go to the GPU's driver from a thread of their own, beside the game's: less of the "
-        "game's thread is spent on them. Still being tested on the console.",
-        "The picture is drawn on the game's own thread, as before."};
-#else
     static const char* const t[] = {
         threaded::kAutoEnabled
             ? "On where the processor has 12 or more threads for the game, and nothing rules it out; otherwise Off."
@@ -1296,7 +1172,6 @@ const char* hn_threaded(int v, int variant) {
         "The picture is drawn on threads of its own while the game goes on to its next frame. Still being tested: it "
         "can show flashes.",
         "The picture is drawn on the game's own thread, as before."};
-#endif
     if (variant == 1 || (variant < 0 && threaded_env())) {
         static char b[96];
         snprintf(b, sizeof b, "%s is set: it chooses for this run.", threaded_env() ? threaded_env() : "RX_VK_ASYNC or RX_VK_RECORDER");
@@ -1619,8 +1494,6 @@ Row rows[] = {
     {TAB_GAMEPLAY, "FPS counter size", &opts.fps_size, 0, 3, 1, tx_fps_size,
      "How large the FPS counter is drawn. Auto grows with the window, as the menu does; Small, Medium and Large keep one size "
      "whatever the window, the size Auto has in a 720p, 1080p and 1440p window.", nullptr, false, true},
-    {TAB_GAMEPLAY, "Show clock", &opts.show_clock, 0, 2, 1, tx_show_clock,
-     "Show the current system time in the top-right corner of the HUD and the internal menu bar.", nullptr, false, true},
     {TAB_GAMEPLAY, "FPS counter details", nullptr, 0, 0, 0, nullptr,   // (longshot: opens its page, the TAB_FPS_DEV rows)
      "Which lines the FPS counter's Dev level shows, and whether the version and hardware show at every level."},
     // (longshot) the FPS counter details page: the version at every level, then each of the Dev level's lines (opts.fps_dev_show:
@@ -1656,7 +1529,7 @@ Row rows[] = {
      "Starts a launch with the most recent saved game: presses through the title screen and its file list. Does nothing "
      "until the game has a save. Applies after a restart.", nullptr, true, true},
     {TAB_GAMEPLAY, "Game language", &opts.game_lang, 0, i18n::game_lang_count() - 1, 1, tx_game_lang,
-     kGameLangHelp, nullptr, true, true},
+     "The game's own language, its text. Applies after a restart.", nullptr, true, true},
     {TAB_GAMEPLAY, "Menu language", &opts.menu_lang, 0, i18n::lang_count(), 1, tx_menu_lang, "The language of this menu.",
      hn_menu_lang, false, true},
     {TAB_GAMEPLAY, "Discord status", &opts.discord, 0, 1, 1, tx_onoff,
@@ -2382,7 +2255,7 @@ void save() {
         // host/nn_hid.c binds_load; 4: Descriptor reuse on by default, see menu_init and vk_draw.cpp desc_slotgen_on; 5: the
         // Menu shortcut "Insert, F1 or Esc" by default, see menu_init; 6: the Aspect ratio's 16:9 from before moves on a
         // screen narrower than 16:9, see menu_init and host/hos_wide_size.h)
-        fprintf(f, "options_version=7\n");
+        fprintf(f, "options_version=6\n");
         fputs(others.c_str(), f);
         if (!can_bind()) fputs(kept.c_str(), f);
         for (int i = 0; i < HOS_KEY_N && can_bind(); i++) {   // (the stick's and camera's rows, HOS_KEY_MOVE_*/CAM_*, have no pad_ line; the ocarina note rows do)
@@ -2912,9 +2785,6 @@ void set_row(Row& r, int v, int dir, bool keep = true) {
     if (r.value == &output_pick && output_forced()) return;
     // (nothing else to choose: no change, no save. A saved choice that cannot run here is kept)
     if (row_fixed(r.value)) return;
-#ifdef __PROSPERO__   // (the console's Frame generation by row steps over FSR 3.1 FG's number: fg_by.h)
-    if (r.value == &opts.framegen_by) v = fg_by::step_over(v, dir);
-#endif
     // (the scaling rows: only what can run here; the Render resolution row through the Upscaler's own steps)
     // (the Upscaler by engine; the Render resolution's Native is the engine's full-size form: upscaler_rows.h)
     if (r.value == &opts.dlss) v = ur::step_engine(upscaler(), dir, upscalers_available());
@@ -3686,7 +3556,7 @@ int report_default(const Row& r, int fixed, const char** named) {
     *named = nullptr;
     if (r.value == &opts.ultrawide) return aspect_of_choice(defaults.output_res, defaults.ultrawide);
     if (r.value == &opts.game_lang) return i18n::game_lang_index();
-    if (r.value == &opts.framegen_by && fg_by::kLeast == fg_by::kAuto) *named = "Auto";
+    if (r.value == &opts.framegen_by) *named = "Auto";
     return fixed;
 }
 // (longshot) the Gameplay tab's Bug report: the rows not at their defaults, as the menu shows them, for its "Changes from the
@@ -3840,7 +3710,7 @@ void draw_options(ui::Ctx& c) {
     }
     {   // (which build, at the banner's left, so a report can say it without opening the log: as players see it, version_text,
         // "Longshot v3.0.0-rc.1" or "Longshot Nightly 46 · 434712bb"; the log and the bug report keep the whole name)
-        std::string ver = std::string("PS5 Longshot Plus ") + version_text(LONGSHOT_VERSION);
+        std::string ver = std::string("Longshot ") + version_text(LONGSHOT_VERSION);
         const float room = (c.w - total) * 0.5f - 60 * s - c.safe, px = 15 * s;
         const auto width = [&](float p) { return ui::size_of(c.f.body, p, ver.c_str()).x; };
         // (still too long, as a source build's "v2.0.11-821-g7b81752-dirty" since the Audio tab: at Small and Medium smaller
@@ -3848,20 +3718,6 @@ void draw_options(ui::Ctx& c) {
         // or not at all, as before)
         const float fit = ui::fit_px(px, opts.menu_size == 3 ? px : kVersionMinPt * s, 0.5f * s, room, width);
         if (fit > 0) ui::text_mid(c, c.f.body, fit, c.safe, ty, ui::kBannerInk, ver.c_str());
-    }
-    if (opts.show_clock > 0) {
-        char clk[16], ampm[8];
-        if (format_clock_now(opts.show_clock, clk, sizeof clk, ampm, sizeof ampm)) {
-            const float pt = 17 * s, sub_pt = pt * 0.62f, gap = ampm[0] ? 3.5f * s : 0.0f;
-            const ImVec2 main_sz = ui::size_of(c.f.strong, pt, clk);
-            const ImVec2 sub_sz = ampm[0] ? ui::size_of(c.f.body, sub_pt, ampm) : ImVec2(0, 0);
-            const float rx = c.w - c.safe;
-            if (ampm[0]) {
-                const float sub_y = ty + (main_sz.y - sub_sz.y) * 0.35f;
-                ui::text_mid(c, c.f.body, sub_pt, rx - sub_sz.x, sub_y, ui::rgba(46, 30, 12, 190), ampm);
-            }
-            ui::text_mid(c, c.f.strong, pt, rx - sub_sz.x - gap - main_sz.x, ty, ui::kBannerInk, clk);
-        }
     }
     // the rows, in the column; the help beside it
     float cx0, cx1, hx0, hx1;
@@ -4691,8 +4547,7 @@ void draw_fps(ui::Ctx& c, bool under_banner) {
     const int foot = (footer ? 1 : 0) + (hw_lines ? 3 : 0);
     if (foot) h += 6 * s + foot * lh;
     const float edge = left ? c.safe : c.w - c.safe;
-    const float clock_pad = (!bottom && !left && !under_banner && opts.show_clock > 0) ? 24 * s : 0.0f;
-    const float top = bottom ? c.h - c.safe - h : under_banner && !tune_mode && page != 5 && !beside ? banner_h(c) + 10 * s : c.safe + clock_pad;
+    const float top = bottom ? c.h - c.safe - h : under_banner && !tune_mode && page != 5 && !beside ? banner_h(c) + 10 * s : c.safe;
     // (x for a width at the column's edge)
     const auto at = [&](float w) { return left ? edge : edge - w; };
     // (the number's colour: at FPS the classic green whatever the rate, the counter as it always was (#1957); from Frame time on
@@ -4738,7 +4593,7 @@ void draw_fps(ui::Ctx& c, bool under_banner) {
     if (foot) {   // (the footer, at the column's foot: the version, as the banner says it; at Dev the CPU, the GPU, its driver. A line
         // too long for the column's width loses its end)
         static std::string cpu, gpu, drv, fit[4];
-        static const std::string ver = std::string("PS5 Longshot Plus ") + version_text(LONGSHOT_VERSION);
+        static const std::string ver = std::string("Longshot ") + version_text(LONGSHOT_VERSION);
         static float fit_w = 0;
         if (gpu.empty()) cpu = hardware_cpu_name(bug_report::cpu_name()), gpu = hardware_gpu_name(device_name_text()), drv = driver_text(), fit_w = 0;
         if (fit_w != gw) {
@@ -5008,71 +4863,232 @@ void draw_fps(ui::Ctx& c, bool under_banner) {
     }
 }
 
-/// The start-up screen: the logo, the wordmark, what the start is doing, a bar, on a warm dark. A little below the middle; what
-/// is under the logo at 0.86 of the logo's scale. startup_fade, 0 to 1, darkens it all to black as it ends
+/// (start-up screen) The design's unit: the pixels of a 1080-line layout (c.s is 1.5 there)
+inline float startup_unit(const ui::Ctx& c) { return c.s / 1.5f; }
+
+/// Mix two opaque colours, t from 0 (a) to 1 (b)
+inline ImU32 startup_mix(ImU32 a, ImU32 b, float t) {
+    const int ar = (a >> IM_COL32_R_SHIFT) & 0xFF, ag = (a >> IM_COL32_G_SHIFT) & 0xFF, ab = (a >> IM_COL32_B_SHIFT) & 0xFF;
+    const int br = (b >> IM_COL32_R_SHIFT) & 0xFF, bg = (b >> IM_COL32_G_SHIFT) & 0xFF, bb = (b >> IM_COL32_B_SHIFT) & 0xFF;
+    return ui::rgba((int)(ar + (br - ar) * t + 0.5f), (int)(ag + (bg - ag) * t + 0.5f), (int)(ab + (bb - ab) * t + 0.5f));
+}
+
+inline void startup_diamond(ui::Ctx& c, ImVec2 m, float r, ImU32 col) {
+    c.d->AddQuadFilled(ImVec2(m.x, m.y - r), ImVec2(m.x + r, m.y), ImVec2(m.x, m.y + r), ImVec2(m.x - r, m.y), col);
+}
+
+/// A soft round haze: layers of the same faint colour, so the middle builds up and the edge dies away
+inline void startup_haze(ui::Ctx& c, ImVec2 m, float r0, float r1, int layers, int red, int green, int blue, int alpha) {
+    for (int i = layers; i >= 1; i--) {
+        const float t = (float)i / (float)layers;
+        c.d->AddCircleFilled(m, r1 + (r0 - r1) * t, ui::rgba(red, green, blue, alpha), 96);
+    }
+}
+
+/// The screen's edges sink into black, so the title sits in a pool of warm light rather than on a flat rectangle
+inline void startup_vignette(ui::Ctx& c, float w, float h, float k) {
+    c.d->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(w, h * 0.20f), ui::rgba(0, 0, 0, 120), ui::rgba(0, 0, 0, 120),
+                                 ui::rgba(0, 0, 0, 0), ui::rgba(0, 0, 0, 0));
+    c.d->AddRectFilledMultiColor(ImVec2(0, h * 0.74f), ImVec2(w, h), ui::rgba(0, 0, 0, 0), ui::rgba(0, 0, 0, 0),
+                                 ui::rgba(0, 0, 0, 190), ui::rgba(0, 0, 0, 190));
+    c.d->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(w * 0.10f + 90 * k, h), ui::rgba(0, 0, 0, 100), ui::rgba(0, 0, 0, 0),
+                                 ui::rgba(0, 0, 0, 0), ui::rgba(0, 0, 0, 100));
+    c.d->AddRectFilledMultiColor(ImVec2(w - w * 0.10f - 90 * k, 0), ImVec2(w, h), ui::rgba(0, 0, 0, 0), ui::rgba(0, 0, 0, 100),
+                                 ui::rgba(0, 0, 0, 100), ui::rgba(0, 0, 0, 0));
+}
+
+/// One corner of the remake's ruled frame: two stems, a large curl, a small curl and a leaf
+inline void startup_corner(ui::Ctx& c, ImVec2 o, float sx, float sy, float k) {
+    const ImU32 line = ui::rgba(201, 160, 99, 150);
+    const ImU32 fill = ui::rgba(201, 160, 99, 60);
+    const auto T = [&](float x, float y) { return ImVec2(o.x + x * sx * k, o.y + y * sy * k); };
+    const float pi = 3.14159265358979f;
+
+    c.d->AddBezierCubic(T(2, 10), T(26, 10), T(58, 10), T(86, 12), line, std::max(1.0f, 1.1f * k));
+    c.d->AddBezierCubic(T(10, 2), T(10, 26), T(10, 58), T(12, 86), line, std::max(1.0f, 1.1f * k));
+
+    ImVec2 pts[91];
+    for (int i = 0; i <= 90; i++) {
+        const float t = (float)i / 90.0f;
+        const float a = -pi * 0.5f + t * 2.35f * 2.0f * pi;
+        const float r = 25.0f * (1.0f - 0.70f * t);
+        pts[i] = T(47.0f + std::cos(a) * r, 47.0f + std::sin(a) * r);
+    }
+    c.d->AddPolyline(pts, 91, line, 0, std::max(1.0f, 1.35f * k));
+
+    ImVec2 small[61];
+    for (int i = 0; i <= 60; i++) {
+        const float t = (float)i / 60.0f;
+        const float a = pi * 0.5f + t * 1.9f * 2.0f * pi;
+        const float r = 10.0f * (1.0f - 0.65f * t);
+        small[i] = T(79.0f + std::cos(a) * r, 27.0f + std::sin(a) * r);
+    }
+    c.d->AddPolyline(small, 61, line, 0, std::max(1.0f, 1.0f * k));
+
+    const ImVec2 base = T(24, 24), tip = T(68, 68);
+    const float dx = tip.x - base.x, dy = tip.y - base.y, len = std::sqrt(dx * dx + dy * dy);
+    if (len > 0) {
+        const ImVec2 n(-dy / len * 8.0f * k, dx / len * 8.0f * k);
+        const ImVec2 mid(base.x + dx * 0.45f, base.y + dy * 0.45f);
+        const ImVec2 leaf[4] = {base, ImVec2(mid.x + n.x, mid.y + n.y), tip, ImVec2(mid.x - n.x, mid.y - n.y)};
+        c.d->AddQuadFilled(leaf[0], leaf[1], leaf[2], leaf[3], fill);
+        c.d->AddLine(base, tip, ui::rgba(201, 160, 99, 120), std::max(1.0f, 0.8f * k));
+    }
+    startup_diamond(c, o, 3.0f * k, ui::rgba(201, 160, 99, 170));
+}
+
+inline void startup_frame(ui::Ctx& c, float w, float h, float k) {
+    const float inset = 44 * k;
+    c.d->AddRect(ImVec2(inset, inset), ImVec2(w - inset, h - inset), ui::rgba(201, 160, 99, 90), 0, 0,
+                 std::max(1.0f, 0.8f * k));
+    c.d->AddRect(ImVec2(inset + 7 * k, inset + 7 * k), ImVec2(w - inset - 7 * k, h - inset - 7 * k),
+                 ui::rgba(201, 160, 99, 42), 0, 0, std::max(1.0f, 0.8f * k));
+    const float o = inset + 6 * k;
+    startup_corner(c, ImVec2(o, o), 1, 1, k);
+    startup_corner(c, ImVec2(w - o, o), -1, 1, k);
+    startup_corner(c, ImVec2(o, h - o), 1, -1, k);
+    startup_corner(c, ImVec2(w - o, h - o), -1, -1, k);
+}
+
+/// The Triforce in its ring; the only emblem on the screen
+inline void startup_triforce(ui::Ctx& c, ImVec2 m, float side, float k) {
+    const float pi = 3.14159265358979f;
+    c.d->AddCircle(m, side * 1.05f, ui::rgba(201, 160, 99, 70), 96, std::max(1.0f, 1.2f * k));
+    c.d->AddCircle(m, side * 1.30f, ui::rgba(201, 160, 99, 28), 96, std::max(1.0f, 1.0f * k));
+    for (int i = 0; i < 24; i++) {
+        const float a = i * pi / 12.0f;
+        c.d->AddLine(ImVec2(m.x + std::cos(a) * side * 1.10f, m.y + std::sin(a) * side * 1.10f),
+                     ImVec2(m.x + std::cos(a) * side * 1.18f, m.y + std::sin(a) * side * 1.18f),
+                     ui::rgba(201, 160, 99, 90), std::max(1.0f, 1.0f * k));
+    }
+
+    const float hh = side * std::sqrt(3.0f) * 0.5f;
+    const ImVec2 top[3] = {ImVec2(m.x, m.y - hh), ImVec2(m.x - side * 0.5f, m.y), ImVec2(m.x + side * 0.5f, m.y)};
+    const ImVec2 left[3] = {ImVec2(m.x - side * 0.5f, m.y), ImVec2(m.x - side, m.y + hh), ImVec2(m.x, m.y + hh)};
+    const ImVec2 right[3] = {ImVec2(m.x + side * 0.5f, m.y), ImVec2(m.x, m.y + hh), ImVec2(m.x + side, m.y + hh)};
+    const ImU32 gold = ui::rgba(198, 160, 105), dark = ui::rgba(96, 62, 29, 235), hi = ui::rgba(232, 193, 128, 220);
+    for (const ImVec2* t : {top, left, right}) {
+        c.d->AddTriangleFilled(t[0], t[1], t[2], gold);
+        c.d->AddTriangle(t[0], t[1], t[2], dark, std::max(1.0f, 1.4f * k));
+    }
+    c.d->AddLine(top[0], top[1], hi, std::max(1.0f, 1.0f * k));
+    c.d->AddLine(top[0], top[2], ui::rgba(232, 193, 128, 110), std::max(1.0f, 1.0f * k));
+}
+
+/// Text whose fill runs highlight -> body -> shadow down its line, one clipped band at a time
+inline void startup_text3(ui::Ctx& c, ImFont* font, float px, ImVec2 p, const char* text, ImU32 top, ImU32 mid,
+                          ImU32 bottom, float k) {
+    const ImVec2 sz = font->CalcTextSizeA(px, FLT_MAX, 0, text);
+    if (sz.y <= 0) return;
+    c.d->AddText(font, px, ImVec2(p.x + 1.2f * k, p.y + 2.0f * k), ui::rgba(0, 0, 0, 160), text);
+    const int bands = 14;
+    for (int i = 0; i < bands; i++) {
+        const float a = (float)i / (float)bands, b = (float)(i + 1) / (float)bands;
+        const ImU32 col = a < 0.55f ? startup_mix(top, mid, a / 0.55f) : startup_mix(mid, bottom, (a - 0.55f) / 0.45f);
+        c.d->PushClipRect(ImVec2(p.x - 2 * k, p.y + sz.y * a), ImVec2(p.x + sz.x + 2 * k, p.y + sz.y * b), true);
+        c.d->AddText(font, px, p, col, text);
+        c.d->PopClipRect();
+    }
+}
+
+/// The bottom bar: a thick gold rule, small ticks, a diamond head and the percentage at its upper left
+inline void startup_progress(ui::Ctx& c, float x0, float x1, float y, float frac, float k, const char* pct) {
+    const float h = 7.0f * k;
+    c.d->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + h), ui::rgba(255, 245, 225, 34));
+    for (int i = 1; i < 20; i++) {
+        const float x = x0 + (x1 - x0) * (float)i / 20.0f;
+        c.d->AddLine(ImVec2(x, y + h + 3 * k), ImVec2(x, y + h + 7 * k), ui::rgba(214, 178, 120, 38), std::max(1.0f, 0.8f * k));
+    }
+    const float bw = x1 - x0, fill = bw * std::clamp(frac, 0.0f, 1.0f);
+    float hx = x0 + fill;
+    const float now = (float)ImGui::GetTime();
+    if (fill > 0) {
+        c.d->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(x0 + fill, y + h), ui::rgba(193, 139, 66), ui::rgba(238, 187, 118),
+                                     ui::rgba(222, 166, 92), ui::rgba(193, 139, 66));
+        c.d->AddRectFilled(ImVec2(x0, y - 2 * k), ImVec2(x0 + fill, y + h + 2 * k), ui::rgba(236, 174, 92, 10));
+        // a soft highlight crossing the filled part, so a still bar still looks alive
+        const float shw = fill * 0.22f;
+        const float sx = x0 - shw + (fill + shw) * std::fmod(now * 0.22f, 1.0f);
+        c.d->PushClipRect(ImVec2(x0, y), ImVec2(x0 + fill, y + h), true);
+        c.d->AddRectFilledMultiColor(ImVec2(sx, y), ImVec2(sx + shw, y + h), ui::rgba(255, 240, 210, 0),
+                                     ui::rgba(255, 240, 210, 58), ui::rgba(255, 240, 210, 58), ui::rgba(255, 240, 210, 0));
+        c.d->PopClipRect();
+    } else if (bw > 0) {
+        // no counted work (a warm cache): an indeterminate sweep instead of a dead 0%
+        const float sw = bw * 0.22f;
+        const float sx = x0 - sw + (bw + sw) * std::fmod(now * 0.28f, 1.0f);
+        c.d->PushClipRect(ImVec2(x0, y - 2 * k), ImVec2(x1, y + h + 2 * k), true);
+        c.d->AddRectFilledMultiColor(ImVec2(sx, y), ImVec2(sx + sw, y + h), ui::rgba(238, 187, 118, 0),
+                                     ui::rgba(238, 187, 118, 86), ui::rgba(238, 187, 118, 86), ui::rgba(238, 187, 118, 0));
+        c.d->PopClipRect();
+        hx = sx + sw * 0.5f;
+    }
+    const float hy = y + h * 0.5f;
+    const ImVec2 head[4] = {ImVec2(hx, hy - h * 1.55f), ImVec2(hx + h * 1.35f, hy), ImVec2(hx, hy + h * 1.55f),
+                            ImVec2(hx - h * 1.35f, hy)};
+    c.d->AddQuadFilled(head[0], head[1], head[2], head[3], ui::rgba(255, 238, 200));
+    c.d->AddQuad(head[0], head[1], head[2], head[3], ui::rgba(120, 80, 35, 220), std::max(1.0f, 1.0f * k));
+    c.d->AddText(c.f.heading, 38 * k, ImVec2(x0, y - 72 * k), ui::rgba(152, 118, 76), pct);
+}
+
+/// The start-up screen: the remake's black-and-gold reliquary. One line of Chinese, one percentage; the Triforce,
+/// the ruled frame, the corner scrolls and the progress bar carry the rest. startup_fade darkens it to black as it ends.
 void draw_startup(ui::Ctx& c) {
     StartupView v;
     {
         std::lock_guard lk(startup_mu);
         v = startup;
     }
-    const float s = c.s, w = c.w, h = c.h, cx = w * 0.5f, k = s * 0.86f;   // (k: the scale of what is under the logo)
-    c.d->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), ui::rgba(14, 10, 6));
-    const float lh = 112 * s, top = h * 0.5f - 176 * s;
-    for (int i = 40; i >= 1; i--) c.d->AddCircleFilled(ImVec2(cx, top + lh * 0.5f + 70 * s), h * 0.021f * i, ui::rgba(46, 33, 18, 4), 128);
-    float aspect = 1;
-    ImTextureData* logo = ui::logo(&aspect);
-    if (logo)   // (rounded: the PS5's logo is the console icon, an opaque square; a see-through logo's corners are empty anyway)
-        c.d->AddImageRounded(logo->GetTexRef(), ImVec2(cx - lh * aspect * 0.5f, top), ImVec2(cx + lh * aspect * 0.5f, top + lh),
-                             ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, lh * 0.18f);
-    float y = top + lh + 16 * s;
-    ui::spaced(c, c.f.heading, 34 * k, ImVec2(cx, y), ui::rgba(246, 232, 204), "PS5 LONGSHOT PLUS", 4 * k);
-    ui::flourish(c, cx - 190 * k, cx + 190 * k, y + 66 * k, ui::kAccent);
-    ui::text_centre(c, c.f.body, 14.5f * k, ImVec2(cx, y + 78 * k), ui::kDim, v.version.c_str());
-    if (!v.title.empty()) {
-        const char* lc = i18n::lang_code();
-        y += 120 * k;
-        if (!v.step.empty()) {
-            const std::string step = startup_i18n::translate(v.step, lc);
-            ui::text_centre(c, c.f.body, 15 * k, ImVec2(cx, y), ui::kAccent, step.c_str());
-        }
-        const std::string title_loc = startup_i18n::translate(v.title, lc);
-        ui::text_centre(c, c.f.heading, 24 * k, ImVec2(cx, y + 20 * k), ui::kInk, title_loc.c_str());
-        const float x0 = cx - 270 * k, x1 = cx + 270 * k, by = y + 64 * k;
-        float under = by;
-        if (v.fraction >= 0) {   // (the bar as a value cell: a dark cell, gold inside, the percentage on it)
-            const float bh = 26 * k, in = 4 * k, fx = x0 + in + (x1 - x0 - 2 * in) * (float)std::min(v.fraction, 1.0);
-            c.d->AddRectFilled(ImVec2(x0, by), ImVec2(x1, by + bh), ui::kCellDark);
-            c.d->AddRect(ImVec2(x0, by), ImVec2(x1, by + bh), ui::kEdge, 0, std::max(1.0f, s));
-            if (fx > x0 + in) ui::gold(c, ImVec2(x0 + in, by + in), ImVec2(fx, by + bh - in));
-            // (the percentage in the middle of the whole bar, drawn twice: dark ink where the gold is under it, light where the
-            // empty bar is, each clipped to its part, so every letter keeps its contrast as the edge passes through it)
-            const float split = std::max(fx, x0 + in);
-            c.d->PushClipRect(ImVec2(x0, by), ImVec2(split, by + bh), true);
-            ui::text_mid_centre(c, c.f.strong, 15 * k, cx, by + bh * 0.5f, ui::kGoldInk, v.pct.c_str());
-            c.d->PopClipRect();
-            c.d->PushClipRect(ImVec2(split, by), ImVec2(x1, by + bh), true);
-            ui::text_mid_centre(c, c.f.strong, 15 * k, cx, by + bh * 0.5f, ui::kInk, v.pct.c_str());
-            c.d->PopClipRect();
-            under = by + bh;
-        }
-        const float px = 16.5f * k;
-        ui::text(c, c.f.body, px, ImVec2(v.fraction >= 0 ? x0 : cx - ui::size_of(c.f.body, px, v.left.c_str()).x * 0.5f, under + 12 * k),
-                 ui::kSoft, v.left.c_str());
-        if (!v.right.empty()) {
-            const std::string right_loc = startup_i18n::translate(v.right, lc);
-            ui::text(c, c.f.body, px, ImVec2(x1 - ui::size_of(c.f.body, px, right_loc.c_str()).x, under + 12 * k), ui::kSoft, right_loc.c_str());
-        }
-        const std::string hint_loc = startup_i18n::translate(v.hint, lc);
-        // (one line or several, each centred: '\n' between them)
-        float hy = by + 92 * k;
-        for (size_t at = 0; at < hint_loc.size();) {
-            const size_t nl = std::min(hint_loc.find('\n', at), hint_loc.size());
-            const std::string line = hint_loc.substr(at, nl - at);
-            ui::text_centre(c, c.f.body, 15.5f * k, ImVec2(cx, hy), ui::kDim, line.c_str());
-            hy += 23 * k, at = nl + 1;
-        }
+    const float k = startup_unit(c), w = c.w, h = c.h, cx = w * 0.5f;
+
+    // ---- ground: near-black, a warm pool of light, the edges falling away ----
+    c.d->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(w, h), ui::rgba(13, 11, 8), ui::rgba(13, 11, 8),
+                                 ui::rgba(4, 4, 3), ui::rgba(4, 4, 3));
+    startup_haze(c, ImVec2(cx, 360 * k), 80 * k, 745 * k, 64, 94, 62, 28, 2);
+    startup_haze(c, ImVec2(cx, 262 * k), 34 * k, 280 * k, 30, 236, 168, 82, 2);
+    startup_vignette(c, w, h, k);
+
+    // a few fixed gold motes, the same every frame
+    for (int i = 0; i < 46; i++) {
+        const float fx = (float)((i * 73) % 181) / 181.0f;
+        const float fy = (float)((i * 137) % 997) / 997.0f;
+        const float x = 60 * k + fx * (w - 120 * k), y = 80 * k + fy * (h - 160 * k);
+        const float r = (0.5f + (float)((i * 17) % 5) * 0.2f) * k;
+        c.d->AddCircleFilled(ImVec2(x, y), r, ui::rgba(238, 196, 122, 8 + (i * 13) % 18), 8);
     }
+
+    startup_frame(c, w, h, k);
+
+    // ---- emblem and stem ----
+    const ImVec2 emblem(cx, 262 * k);
+    startup_triforce(c, emblem, 86 * k, k);
+    c.d->AddLine(ImVec2(cx, 374 * k), ImVec2(cx, 492 * k), ui::rgba(201, 160, 99, 55), std::max(1.0f, 0.8f * k));
+    startup_diamond(c, ImVec2(cx, 496 * k), 5 * k, ui::rgba(201, 160, 99, 170));
+
+    // ---- the one line of text: a deep gold, with its top edge still catching light ----
+    // (the requested Chinese line; a non-Chinese language keeps an English line rather than boxes)
+    const std::string lang = i18n::lang_code();
+    const char* phrase = lang.rfind("zh", 0) == 0 ? "正在加载着色器" : "Loading shaders";
+    const float phrase_px = 60 * k;
+    const ImVec2 phrase_sz = c.f.heading->CalcTextSizeA(phrase_px, FLT_MAX, 0, phrase);
+    const float phrase_y = ui::mid_top(c.f.heading, phrase_px, 586 * k);
+    startup_text3(c, c.f.heading, phrase_px, ImVec2(cx - phrase_sz.x * 0.5f, phrase_y), phrase, ui::rgba(214, 180, 124),
+                  ui::rgba(140, 98, 52), ui::rgba(70, 44, 20), k);
+
+    // ---- short ornament under the words ----
+    const float rule_y = 668 * k, half = 250 * k;
+    c.d->AddLine(ImVec2(cx - half, rule_y), ImVec2(cx - 22 * k, rule_y), ui::rgba(201, 160, 99, 95), std::max(1.0f, 0.8f * k));
+    c.d->AddLine(ImVec2(cx + 22 * k, rule_y), ImVec2(cx + half, rule_y), ui::rgba(201, 160, 99, 95), std::max(1.0f, 0.8f * k));
+    startup_diamond(c, ImVec2(cx, rule_y), 4.5f * k, ui::rgba(201, 160, 99, 200));
+
+    // ---- the bar, with the percentage at its upper left ----
+    const bool done = v.title == "Starting the game" || v.title == "Closing";
+    const float frac = v.fraction >= 0 ? (float)v.fraction : done ? 1.0f : 0.0f;
+    std::string pct = v.pct;
+    if (pct.empty()) pct = done ? "100%" : "0%";
+    const float bw = std::min(1100 * k, w * 0.78f);
+    startup_progress(c, cx - bw * 0.5f, cx + bw * 0.5f, 934 * k, frac, k, pct.c_str());
+
     if (const float f = startup_fade.load(std::memory_order_relaxed); f > 0)   // (the end: to black, the game's first frame next)
         c.d->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), ui::rgba(0, 0, 0, (int)(std::min(f, 1.0f) * 255 + 0.5f)));
 }
@@ -5125,17 +5141,6 @@ void menu_init() {
     if (done) return;
     done = true;
     for (auto& count : item_counts) count.store(-1, std::memory_order_relaxed);
-#ifdef __PROSPERO__
-    // (PS5: the Frame generation by row is the console's generators there, fg_by.h. The table has the PC's row as it is
-    // written; its range and its help are set here, before the options file is read. Lossless Scaling's frames are read
-    // from the player's own Lossless.dll: without the file the row does not offer them, a value that could only leave the
-    // frames to another generator, and a file's choice of it is read as PS5_MihawkGen's, the end of the row's range)
-    for (Row& r : rows)
-        if (r.value == &opts.framegen_by) {
-            r.lo = fg_by::kLeast, r.hi = framegen_lossless_file() ? fg_by::kMost : fg_by::kMihawk;
-            r.help = "Who makes the frames. Lossless Scaling's is offered with your own Lossless.dll in the game's lossless folder. Changes at once.";
-        }
-#endif
     bool has_options = false;
     bool has_output = false;   // (an output_res= line: the Output resolution chosen; none: hos_output_default, as the host)
     bool has_memory_budget = false;   // (a file from before memory_budget: its preset's)
@@ -5175,10 +5180,6 @@ void menu_init() {
                         const int bit = 1 << i;
                         opts.hold_toggle = atoi(eq + 1) == 1 ? opts.hold_toggle | bit : opts.hold_toggle & ~bit;
                     }
-#ifdef __PROSPERO__   // (a file's Auto, the row's value before it had the console's generators: the network's, as it was)
-            if (!strcmp(line, "frame_generation_by") && atoi(eq + 1) < fg_by::kLeast) opts.framegen_by = fg_by::kDefault;
-            if (!strcmp(line, "frame_generation_by")) opts.framegen_by = fg_by::known(opts.framegen_by);   // (a 2: fg_by.h)
-#endif
             has_resolution |= !strcmp(line, "resolution");
             has_output |= !strcmp(line, "output_res");
             v2 |= !strcmp(line, "options_version");
@@ -5219,11 +5220,6 @@ void menu_init() {
         // (Descriptor reuse is on by default from options_version 4: a file from before wrote its 0 whether chosen or not, as
         // the off default it then was; fewer stutters and a better 1% low in the field, the flash checks clean, 2026-11-10)
         if (version < 4) opts.descriptor_reuse = 1;
-#ifdef __PROSPERO__
-        // (PS5: Frame generation is the row's from options_version 7. Until then the console set 2x at every start, over
-        // the file (host/hos_main.c), and a file from before wrote its 0 whether chosen or not: 2x for it too, as it played)
-        if (version < 7) opts.framegen = 2;
-#endif
         // (Esc opens the menu by default from options_version 5, as a PC game's pause menu: a file from before wrote its
         // Menu shortcut 0, Insert or F1, whether chosen or not, and moves to Insert, F1 or Esc, where Insert and F1 still
         // work. F1 only was chosen: kept)
@@ -5265,9 +5261,7 @@ void menu_init() {
     fps_level_now.store(fps_stats::level_of(opts.show_fps), std::memory_order_relaxed);
     output_field_show();   // (longshot: Custom output size, the size of the player's own, as the file has it)
     // (the environment over the saved rows, for this run only: env_override, save)
-    // (1 is Auto, a frame for each of the display's refreshes: with 2 as the least, and the console setting 2 at every
-    // start (host/hos_main.c, until options_version 7), Auto could not be had there by the menu, the file or the variable)
-    if (const char* e = getenv("RX_VK_FRAMEGEN_MULT")) env_override(&opts.framegen, std::min(std::max(atoi(e), 1), 8));
+    if (const char* e = getenv("RX_VK_FRAMEGEN_MULT")) env_override(&opts.framegen, std::min(std::max(atoi(e), 2), 8));
     if (const char* e = getenv("RX_VK_PACE")) env_override(&opts.pace, !env_value_off(e));
     if (const char* e = getenv("RX_VK_UPSCALE"))
         for (Row& r : rows)
@@ -5354,25 +5348,12 @@ bool menu_threaded_rendering() {
                              env_on("RX_VK_LOW_SPEC") ? "RX_VK_LOW_SPEC" : getenv("RX_VK_DUMP") ? "RX_VK_DUMP" :
                              getenv("RX_VK_BENCH") ? "RX_VK_BENCH" : nullptr;
         threaded::Choice c = threaded::choose(opts.threaded_rendering, cpus, unsafe != nullptr);
-#ifdef __PROSPERO__
-        // (PS5: Auto is Off. On is the player's choice and the recorder thread alone (vk_replay.cpp render_thread_mode): it
-        // took ~3 ms of the replay's ~23 a frame in Kokiri Forest on the Pro for ~0.7 of a core, the same frame rate there;
-        // untested by us on a base PS5, so not the default)
-        if (c.why == threaded::Why::AutoCpus || c.why == threaded::Why::AutoFewCpus) {
-            c = threaded::Choice{false, threaded::Why::AutoUnsafe};
-            unsafe = "the console: On is the recorder thread alone, still being tested";
-        }
-#endif
         if (c.why == threaded::Why::AutoCpus && !pools_mirrored()) {
             c = threaded::Choice{false, threaded::Why::AutoUnsafe};
             unsafe = "the buffer pools have no mirrors";
         }
         switch (c.why) {
-#ifdef __PROSPERO__
-        case threaded::Why::On: logf("vk: Threaded rendering: On (the recorder thread; the console has no render thread)"); break;
-#else
         case threaded::Why::On: logf("vk: Threaded rendering: On (the render thread and the recorder thread)"); break;
-#endif
         case threaded::Why::Off: logf("vk: Threaded rendering: Off"); break;
         case threaded::Why::AutoGate:
             logf("vk: Threaded rendering: Auto: off (Auto is turned off in this build; %u logical processors, its rule is on "
@@ -5396,9 +5377,9 @@ bool intel_compiles_side_by_side() {   // (RX_VK_NO_INTEL_SERIAL in the row: men
 // (Intel's Windows driver only, where the row shows: Mesa's ANV ignores DISABLE_OPTIMIZATION, same instructions, spills and
 // compile time on an Iris Xe, its slow part register allocation at SIMD32)
 bool intel_quick_compute() { return opts.intel_quick != 0 && intel_compiler_row(); }   // (RX_VK_COMPUTE_QUICK_FIRST in it: menu_init)
-bool resolution_auto() { return !zone_boost_active() && opts.resolution == 0; }
+bool resolution_auto() { return opts.resolution == 0; }
 int resolution_scale() {
-    const float s = zone_boost_active() ? 0.75f : (upscaler_rows::percent(ur::snap_render(upscaler(), opts.resolution)) / 100.0f);
+    const float s = upscaler_rows::percent(ur::snap_render(upscaler(), opts.resolution)) / 100.0f;
     return s > 0 ? (int)(twelfths(s) * 10000.0f / 12.0f + 0.5f) : 0;   // (the twelfth game_size labels)
 }
 
@@ -6486,31 +6467,11 @@ void menu_tick() {
     }
 }
 
-void draw_clock(ui::Ctx& c) {
-    char clk[16], ampm[8];
-    if (!format_clock_now(opts.show_clock, clk, sizeof clk, ampm, sizeof ampm)) return;
-    const float s = fps_scale(c), pt = 18 * s, sub_pt = pt * 0.62f;
-    const float gap = ampm[0] ? 4.0f * s : 0.0f;
-    const ImVec2 sz = ui::size_of(c.f.strong, pt, clk);
-    const ImVec2 sub_sz = ampm[0] ? ui::size_of(c.f.body, sub_pt, ampm) : ImVec2(0, 0);
-    const float total_w = sz.x + gap + sub_sz.x;
-    const float x = c.w - c.safe - total_w, y = c.safe;
-    ui::text(c, c.f.strong, pt, ImVec2(x + 1.5f * s, y + 1.5f * s), ui::rgba(0, 0, 0, 180), clk);
-    ui::text(c, c.f.strong, pt, ImVec2(x, y), ui::kInkBright, clk);
-    if (ampm[0]) {
-        const float sx = x + sz.x + gap;
-        const float sy = y + (sz.y - sub_sz.y) * 0.78f;
-        ui::text(c, c.f.body, sub_pt, ImVec2(sx + 1.2f * s, sy + 1.2f * s), ui::rgba(0, 0, 0, 160), ampm);
-        ui::text(c, c.f.body, sub_pt, ImVec2(sx, sy), ui::kSoft, ampm);
-    }
-}
-
 void menu_record(VkCommandBuffer cmd, uint32_t index, uint32_t w, uint32_t h) {
     const bool start = startup_on.load(std::memory_order_acquire);
     const bool fps = opts.show_fps && !start;   // (no game frames yet: not "0 FPS" over the start-up screen)
-    const bool clk = opts.show_clock > 0 && !start;
     const bool open = open_now.load(std::memory_order_relaxed);
-    if (!start && !fps && !clk && !open) {   // (nothing shows: no ImGui frame, no render pass)
+    if (!start && !fps && !open) {   // (nothing shows: no ImGui frame, no render pass)
         // (but a new window size or Menu size since the last bake: one frame with nothing drawn that bakes the menu's glyphs
         // and measures its page for the new size, so the next open has no hitch whatever was resized while nothing showed)
         if (prebake_needed(w, h) && ui::begin(w, h)) {
@@ -6534,7 +6495,6 @@ void menu_record(VkCommandBuffer cmd, uint32_t index, uint32_t w, uint32_t h) {
     prebake(c);   // (the menu's glyphs at this size, before it opens: no hitch then)
     if (start) draw_startup(c);   // (under the menu)
     if (open) draw_menu(c);
-    if (clk && !open) draw_clock(c);
     if (fps) draw_fps(c, open);
     ::mkwvk::rec::boundary(::mkwvk::rec::B_DIRECT);   // (Dear ImGui records into cmd directly, its backend through its own pointers: what this thread recorded through vk_work.h reaches cmd first)
     ui::record(cmd, index, w, h);
@@ -6542,14 +6502,11 @@ void menu_record(VkCommandBuffer cmd, uint32_t index, uint32_t w, uint32_t h) {
 
 void menu_record_image(VkCommandBuffer cmd, VkImage image, VkImageView view, uint32_t w, uint32_t h) {
     const bool open = open_now.load(std::memory_order_relaxed);
-    const bool start = startup_on.load(std::memory_order_acquire);
-    const bool fps = opts.show_fps && !start;
-    const bool clk = opts.show_clock > 0 && !start;
-    if (!open && !fps && !clk) return;
+    const bool fps = opts.show_fps && !startup_on.load(std::memory_order_acquire);
+    if (!open && !fps) return;
     if (!ui::begin(w, h)) return;
     ui::Ctx c = ui_ctx(w, h);
     if (open) draw_menu(c);
-    if (clk && !open) draw_clock(c);
     if (fps) draw_fps(c, open);
     ::mkwvk::rec::boundary(::mkwvk::rec::B_DIRECT);   // (Dear ImGui records into cmd directly, its backend through its own pointers: what this thread recorded through vk_work.h reaches cmd first)
     ui::record_to(cmd, image, view, w, h);
